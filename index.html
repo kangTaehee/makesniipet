@@ -1,0 +1,477 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>VS Code Snippet Generator</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root{
+    --bg:#1e1f22; --panel:#26272b; --panel2:#2d2e33; --border:#3a3b40;
+    --text:#e6e6e6; --muted:#9a9ba0; --accent:#4f8cff; --accent2:#3f74d6;
+    --danger:#e5534b; --ok:#3fb950; --mono:'Consolas','D2Coding','Courier New',monospace;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; background:var(--bg); color:var(--text);
+    font-family:'Segoe UI','Malgun Gothic',sans-serif; font-size:14px;
+  }
+  header{
+    padding:14px 20px; background:var(--panel); border-bottom:1px solid var(--border);
+    display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;
+  }
+  header h1{font-size:16px; margin:0; font-weight:600;}
+  header .sub{color:var(--muted); font-size:12px;}
+  .layout{
+    display:grid; grid-template-columns: 1fr 1fr; gap:16px; padding:16px; align-items:start;
+  }
+  @media (max-width:1000px){ .layout{grid-template-columns:1fr;} }
+  .panel{
+    background:var(--panel); border:1px solid var(--border); border-radius:8px; padding:16px;
+  }
+  .panel h2{font-size:14px; margin:0 0 12px 0; color:var(--muted); font-weight:600; text-transform:uppercase; letter-spacing:.03em;}
+  .row{display:flex; gap:10px; margin-bottom:10px;}
+  .row > div{flex:1;}
+  label{display:block; font-size:12px; color:var(--muted); margin-bottom:4px;}
+  input[type=text], textarea, select{
+    width:100%; background:var(--panel2); border:1px solid var(--border); color:var(--text);
+    border-radius:6px; padding:8px 10px; font-family:var(--mono); font-size:13px;
+  }
+  input[type=text]:focus, textarea:focus{outline:none; border-color:var(--accent);}
+  textarea{resize:vertical; line-height:1.5;}
+  #codeInput{min-height:180px;}
+  .toolbar{display:flex; gap:6px; flex-wrap:wrap; margin:8px 0;}
+  button{
+    cursor:pointer; border:1px solid var(--border); background:var(--panel2); color:var(--text);
+    padding:7px 12px; border-radius:6px; font-size:12.5px; transition:.12s;
+  }
+  button:hover{background:#35363c; border-color:#4a4b52;}
+  button.primary{background:var(--accent); border-color:var(--accent-2); color:#fff;}
+  button.primary:hover{background:var(--accent2);}
+  button.danger{color:var(--danger); border-color:#5a2f2c;}
+  button.danger:hover{background:#3a2320;}
+  button.small{padding:4px 8px; font-size:11.5px;}
+  .checkline{display:flex; align-items:center; gap:6px; font-size:12.5px; color:var(--muted);}
+  .checkline input{width:auto;}
+  .list{display:flex; flex-direction:column; gap:8px; max-height:420px; overflow:auto;}
+  .item{
+    background:var(--panel2); border:1px solid var(--border); border-radius:6px; padding:10px 12px;
+  }
+  .item .head{display:flex; justify-content:space-between; align-items:center; gap:8px;}
+  .item .name{font-weight:600; font-size:13px;}
+  .item .meta{color:var(--muted); font-size:11.5px; margin-top:2px;}
+  .item .prefix-badge{
+    display:inline-block; background:#213a5e; color:#8bb6ff; border-radius:4px;
+    padding:1px 6px; font-size:11px; font-family:var(--mono); margin-right:6px;
+  }
+  .item .actions{display:flex; gap:6px; flex-shrink:0;}
+  .empty{color:var(--muted); font-size:12.5px; padding:20px; text-align:center;}
+  #jsonOutput{min-height:420px; font-size:12.5px; white-space:pre; overflow:auto;}
+  .out-actions{display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px;}
+  .out-actions input[type=text]{width:160px;}
+  .toast{
+    position:fixed; bottom:20px; left:50%; transform:translateX(-50%);
+    background:#2f3136; border:1px solid var(--border); color:var(--text);
+    padding:9px 16px; border-radius:6px; font-size:13px; opacity:0; pointer-events:none;
+    transition:opacity .2s; z-index:50;
+  }
+  .toast.show{opacity:1;}
+  .hint{color:var(--muted); font-size:11.5px; margin-top:4px;}
+  .badge-ok{color:var(--ok);}
+  .badge-err{color:var(--danger);}
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>VS Code Snippet Generator</h1>
+    <div class="sub">HTML / SCSS 코드를 붙여넣으면 VS Code용 스니펫 JSON으로 변환합니다 (내부망 오프라인 도구)</div>
+  </div>
+  <div class="sub" id="countInfo">0개 스니펫</div>
+</header>
+
+<div class="layout">
+
+  <!-- LEFT: input form -->
+  <div class="panel">
+    <h2>스니펫 추가</h2>
+
+    <div class="row">
+      <div>
+        <label for="prefixInput">Prefix *</label>
+        <input type="text" id="prefixInput" placeholder="예: if2">
+      </div>
+      <div>
+        <label for="nameInput">스니펫 이름 (key)</label>
+        <input type="text" id="nameInput" placeholder="비워두면 prefix로 자동 생성">
+      </div>
+    </div>
+
+    <div class="row">
+      <div>
+        <label for="descInput">Description *</label>
+        <input type="text" id="descInput" placeholder="예: info-box2">
+      </div>
+      <div>
+        <label for="scopeInput">Scope</label>
+        <input type="text" id="scopeInput" list="scopeList" value="html" placeholder="예: html, scss">
+        <datalist id="scopeList">
+          <option value="html">
+          <option value="scss">
+          <option value="css">
+          <option value="html,scss">
+          <option value="javascript">
+          <option value="typescript">
+        </datalist>
+      </div>
+    </div>
+
+    <label for="codeInput">코드 (HTML / SCSS 붙여넣기)</label>
+    <textarea id="codeInput" placeholder="여기에 HTML 또는 SCSS 코드를 붙여넣으세요..."></textarea>
+
+    <div class="toolbar">
+      <button id="btnTabstop" title="커서 위치에 탭스탑 삽입">+ 탭스탑 ${n}</button>
+      <button id="btnPlaceholder" title="선택한 텍스트를 placeholder 탭스탑으로 감싸기">+ Placeholder ${n:text}</button>
+      <button id="btnFinal" title="커서 위치에 최종 커서 위치 삽입">+ 최종커서 ${0}</button>
+      <label class="checkline"><input type="checkbox" id="escapeDollar" checked> $ 기호 자동 이스케이프</label>
+    </div>
+    <div class="hint">탭스탑 버튼은 커서(또는 선택영역) 위치에 삽입됩니다. $ 이스케이프를 켜두면 SCSS의 순수 "$" 기호가 스니펫 변수와 충돌하지 않도록 자동으로 "\$"로 변환됩니다.</div>
+
+    <div class="toolbar" style="margin-top:14px;">
+      <button class="primary" id="btnAdd">스니펫 추가</button>
+      <button id="btnClearForm">폼 초기화</button>
+    </div>
+  </div>
+
+  <!-- RIGHT: list + output -->
+  <div class="panel">
+    <h2>추가된 스니펫 목록</h2>
+    <div class="list" id="list"></div>
+
+    <h2 style="margin-top:18px;">JSON 출력</h2>
+    <div class="out-actions">
+      <input type="text" id="fileNameInput" value="html.code-snippets">
+      <button id="btnCopy">전체 복사</button>
+      <button id="btnDownload">파일 다운로드</button>
+      <label class="small" style="display:inline-flex; align-items:center; gap:4px; cursor:pointer; border:1px solid var(--border); padding:6px 10px; border-radius:6px;">
+        JSON 불러오기(병합)
+        <input type="file" id="fileLoader" accept=".json,.code-snippets" style="display:none;">
+      </label>
+      <button class="danger" id="btnClearAll">전체 삭제</button>
+    </div>
+    <textarea id="jsonOutput" readonly></textarea>
+  </div>
+
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+  "use strict";
+
+  var STORAGE_KEY = "vscode_snippet_generator_data_v1";
+  var snippets = []; // { key, prefix, description, body: [lines] }
+  var editingIndex = -1;
+
+  var codeInput = document.getElementById('codeInput');
+  var prefixInput = document.getElementById('prefixInput');
+  var nameInput = document.getElementById('nameInput');
+  var descInput = document.getElementById('descInput');
+  var scopeInput = document.getElementById('scopeInput');
+  var escapeDollar = document.getElementById('escapeDollar');
+  var listEl = document.getElementById('list');
+  var jsonOutput = document.getElementById('jsonOutput');
+  var countInfo = document.getElementById('countInfo');
+  var fileNameInput = document.getElementById('fileNameInput');
+  var toastEl = document.getElementById('toast');
+
+  var tabstopCounter = 0;
+
+  function showToast(msg, isErr){
+    toastEl.textContent = msg;
+    toastEl.style.borderColor = isErr ? '#5a2f2c' : '#3a3b40';
+    toastEl.style.color = isErr ? '#ff8b85' : '#e6e6e6';
+    toastEl.classList.add('show');
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(function(){ toastEl.classList.remove('show'); }, 1800);
+  }
+
+  function slugify(str){
+    return (str || '')
+      .trim()
+      .replace(/[^\w가-힣\- ]+/g, '')
+      .trim()
+      .replace(/\s+/g, '-');
+  }
+
+  function insertAtCursor(textarea, before, after, placeholderIfEmpty){
+    var start = textarea.selectionStart;
+    var end = textarea.selectionEnd;
+    var val = textarea.value;
+    var selected = val.substring(start, end);
+    var mid = selected || (placeholderIfEmpty || '');
+    var newVal = val.substring(0, start) + before + mid + after + val.substring(end);
+    textarea.value = newVal;
+    var cursorPos = start + before.length + mid.length + after.length;
+    textarea.focus();
+    textarea.selectionStart = textarea.selectionEnd = cursorPos;
+  }
+
+  document.getElementById('btnTabstop').addEventListener('click', function(){
+    var n = prompt('탭스탑 번호를 입력하세요 (예: 1)', String(tabstopCounter + 1));
+    if(n === null) return;
+    n = n.trim();
+    if(!/^\d+$/.test(n)){ showToast('숫자를 입력해주세요', true); return; }
+    tabstopCounter = Math.max(tabstopCounter, parseInt(n,10));
+    insertAtCursor(codeInput, '__TABSTOP_' + n + '__', '', '');
+  });
+
+  document.getElementById('btnPlaceholder').addEventListener('click', function(){
+    var n = prompt('탭스탑 번호를 입력하세요 (예: 1)', String(tabstopCounter + 1));
+    if(n === null) return;
+    n = n.trim();
+    if(!/^\d+$/.test(n)){ showToast('숫자를 입력해주세요', true); return; }
+    tabstopCounter = Math.max(tabstopCounter, parseInt(n,10));
+    insertAtCursor(codeInput, '__PH_' + n + '_START__', '__PH_END__', 'placeholder');
+  });
+
+  document.getElementById('btnFinal').addEventListener('click', function(){
+    insertAtCursor(codeInput, '__TABSTOP_0__', '', '');
+  });
+
+  function convertMarkersAndEscape(raw, doEscape){
+    var text = raw.replace(/\r\n/g, '\n');
+    if(doEscape){
+      // escape backslashes and raw $ signs first, markers below don't contain $ so they're safe
+      text = text.replace(/\\/g, '\\\\').replace(/\$/g, '\\$');
+    }
+    // restore placeholder tabstops: __PH_n_START__ ... __PH_END__  ->  ${n:...}
+    text = text.replace(/__PH_(\d+)_START__([\s\S]*?)__PH_END__/g, function(m, num, inner){
+      return '${' + num + ':' + inner + '}';
+    });
+    // restore plain tabstops: __TABSTOP_n__ -> ${n}
+    text = text.replace(/__TABSTOP_(\d+)__/g, function(m, num){
+      return '${' + num + '}';
+    });
+    return text.split('\n');
+  }
+
+  function resetForm(){
+    prefixInput.value = '';
+    nameInput.value = '';
+    descInput.value = '';
+    scopeInput.value = 'html';
+    codeInput.value = '';
+    tabstopCounter = 0;
+    editingIndex = -1;
+    document.getElementById('btnAdd').textContent = '스니펫 추가';
+  }
+
+  document.getElementById('btnClearForm').addEventListener('click', resetForm);
+
+  document.getElementById('btnAdd').addEventListener('click', function(){
+    var prefix = prefixInput.value.trim();
+    var desc = descInput.value.trim();
+    var code = codeInput.value;
+
+    if(!prefix){ showToast('Prefix를 입력해주세요', true); prefixInput.focus(); return; }
+    if(!desc){ showToast('Description을 입력해주세요', true); descInput.focus(); return; }
+    if(!code.trim()){ showToast('변환할 코드를 입력해주세요', true); codeInput.focus(); return; }
+
+    var key = nameInput.value.trim() || slugify(desc) || prefix;
+    var scope = scopeInput.value.trim() || 'html';
+    var body = convertMarkersAndEscape(code, escapeDollar.checked);
+
+    var entry = { key: key, prefix: prefix, description: desc, scope: scope, body: body };
+
+    if(editingIndex >= 0){
+      snippets[editingIndex] = entry;
+    } else {
+      // avoid duplicate keys
+      var dupIdx = snippets.findIndex(function(s){ return s.key === key; });
+      if(dupIdx >= 0){
+        if(!confirm('"' + key + '" 이름의 스니펫이 이미 있습니다. 덮어쓸까요?')){ return; }
+        snippets[dupIdx] = entry;
+      } else {
+        snippets.push(entry);
+      }
+    }
+
+    resetForm();
+    render();
+    showToast('스니펫이 추가되었습니다');
+  });
+
+  function editSnippet(idx){
+    var s = snippets[idx];
+    prefixInput.value = s.prefix;
+    nameInput.value = s.key;
+    descInput.value = s.description;
+    scopeInput.value = s.scope || 'html';
+    codeInput.value = s.body.join('\n');
+    editingIndex = idx;
+    document.getElementById('btnAdd').textContent = '수정 완료';
+    window.scrollTo({top:0, behavior:'smooth'});
+    codeInput.focus();
+  }
+
+  function deleteSnippet(idx){
+    if(!confirm('"' + snippets[idx].key + '" 스니펫을 삭제할까요?')) return;
+    snippets.splice(idx, 1);
+    render();
+  }
+
+  function duplicateSnippet(idx){
+    var s = snippets[idx];
+    var copy = JSON.parse(JSON.stringify(s));
+    var base = copy.key;
+    var i = 2;
+    while(snippets.some(function(x){ return x.key === copy.key; })){
+      copy.key = base + '-' + i;
+      i++;
+    }
+    snippets.splice(idx + 1, 0, copy);
+    render();
+  }
+
+  function buildSnippetObject(){
+    var obj = {};
+    snippets.forEach(function(s){
+      obj[s.key] = {
+        scope: s.scope || 'html',
+        prefix: s.prefix,
+        body: s.body,
+        description: s.description
+      };
+    });
+    return obj;
+  }
+
+  function render(){
+    listEl.innerHTML = '';
+    if(snippets.length === 0){
+      listEl.innerHTML = '<div class="empty">추가된 스니펫이 없습니다.</div>';
+    } else {
+      snippets.forEach(function(s, idx){
+        var item = document.createElement('div');
+        item.className = 'item';
+        item.innerHTML =
+          '<div class="head">' +
+            '<div>' +
+              '<div class="name">' + escapeHtml(s.key) + '</div>' +
+              '<div class="meta"><span class="prefix-badge">' + escapeHtml(s.prefix) + '</span>' +
+                '<span class="prefix-badge" style="background:#2b3d2b;color:#8fd18f;">' + escapeHtml(s.scope || 'html') + '</span>' +
+                escapeHtml(s.description) + '</div>' +
+            '</div>' +
+            '<div class="actions">' +
+              '<button class="small" data-act="edit" data-idx="' + idx + '">수정</button>' +
+              '<button class="small" data-act="dup" data-idx="' + idx + '">복제</button>' +
+              '<button class="small danger" data-act="del" data-idx="' + idx + '">삭제</button>' +
+            '</div>' +
+          '</div>';
+        listEl.appendChild(item);
+      });
+    }
+    countInfo.textContent = snippets.length + '개 스니펫';
+    jsonOutput.value = JSON.stringify(buildSnippetObject(), null, 4);
+    saveToStorage();
+  }
+
+  function escapeHtml(str){
+    return String(str).replace(/[&<>"']/g, function(c){
+      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+    });
+  }
+
+  listEl.addEventListener('click', function(e){
+    var btn = e.target.closest('button');
+    if(!btn) return;
+    var idx = parseInt(btn.getAttribute('data-idx'), 10);
+    var act = btn.getAttribute('data-act');
+    if(act === 'edit') editSnippet(idx);
+    else if(act === 'del') deleteSnippet(idx);
+    else if(act === 'dup') duplicateSnippet(idx);
+  });
+
+  document.getElementById('btnCopy').addEventListener('click', function(){
+    jsonOutput.select();
+    navigator.clipboard.writeText(jsonOutput.value).then(function(){
+      showToast('클립보드에 복사되었습니다');
+    }).catch(function(){
+      document.execCommand('copy');
+      showToast('클립보드에 복사되었습니다');
+    });
+  });
+
+  document.getElementById('btnDownload').addEventListener('click', function(){
+    var name = fileNameInput.value.trim() || 'snippets.code-snippets';
+    var blob = new Blob([jsonOutput.value], { type: 'application/json' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    showToast('다운로드되었습니다: ' + name);
+  });
+
+  document.getElementById('btnClearAll').addEventListener('click', function(){
+    if(snippets.length === 0) return;
+    if(!confirm('모든 스니펫을 삭제할까요? 되돌릴 수 없습니다.')) return;
+    snippets = [];
+    render();
+  });
+
+  document.getElementById('fileLoader').addEventListener('change', function(e){
+    var file = e.target.files[0];
+    if(!file) return;
+    var reader = new FileReader();
+    reader.onload = function(evt){
+      try{
+        var data = JSON.parse(evt.target.result);
+        var added = 0, skipped = 0;
+        Object.keys(data).forEach(function(key){
+          var v = data[key];
+          if(!v || typeof v !== 'object' || !v.prefix) return;
+          var body = Array.isArray(v.body) ? v.body : String(v.body || '').split('\n');
+          var entry = {
+            key: key,
+            prefix: Array.isArray(v.prefix) ? v.prefix[0] : v.prefix,
+            description: v.description || '',
+            scope: v.scope || 'html',
+            body: body
+          };
+          var dupIdx = snippets.findIndex(function(s){ return s.key === key; });
+          if(dupIdx >= 0){ snippets[dupIdx] = entry; } else { snippets.push(entry); added++; }
+        });
+        render();
+        showToast(added + '개 스니펫을 불러왔습니다');
+      }catch(err){
+        showToast('JSON 파싱에 실패했습니다: ' + err.message, true);
+      }
+      e.target.value = '';
+    };
+    reader.readAsText(file, 'utf-8');
+  });
+
+  function saveToStorage(){
+    try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(snippets)); }catch(e){}
+  }
+
+  function loadFromStorage(){
+    try{
+      var raw = localStorage.getItem(STORAGE_KEY);
+      if(raw){ snippets = JSON.parse(raw); }
+    }catch(e){ snippets = []; }
+  }
+
+  loadFromStorage();
+  render();
+})();
+</script>
+
+</body>
+</html>
